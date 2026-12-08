@@ -1,0 +1,1276 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JR Veículos — Painel</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#141412">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  /* Paleta copiada do site da JR (jrveiculossantos.com.br).
+     O vermelho é a cor de marca e vai nos botões — por isso quem avisa
+     "ninguém encostou nesse lead" é o amarelo, senão o vermelho vira
+     decoração e para de chamar atenção. */
+  :root { --bg:#141412; --card:#1e1e1b; --line:#2e2e29; --txt:#f0efeb; --mut:#9a978f;
+          --vermelho:#cc1414; --vermelho-esc:#a50f0f;
+          --amarelo:#f5e000; --verde:#25d366; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; justify-content:space-between; align-items:center;
+           padding:14px 16px; border-bottom:1px solid var(--line); }
+  /* A logo tem contorno preto e o "VEÍCULOS" num risco preto: em fundo
+     escuro isso some. Por isso ela fica sobre uma pastilha branca. */
+  .logo { display:block; height:32px; background:#fff;
+          padding:5px 9px; border-radius:8px; }
+  main { max-width:820px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line);
+          border-radius:12px; padding:14px; margin-bottom:12px; }
+  /* Faixas de espera. A gravidade sobe junto com o tempo, em vez de
+     ligar tudo de uma vez num limite só. */
+  .card.u1 { border-color:#6b6010; }
+  .card.u2 { border-color:var(--amarelo); }
+  .card.u3 { border-color:var(--vermelho); background:#241717; }
+  .card.achado { border-color:var(--verde); }
+  .nome { font-size:17px; font-weight:700; line-height:1.3; }
+  /* Status como bolinha, não como cor de cartão: a borda já é da urgência
+     e o fundo já é da marca. Pintar tudo por status viraria arco-íris. */
+  .status { font-size:12px; display:inline-flex; align-items:center; gap:5px;
+            color:var(--mut); text-transform:uppercase; letter-spacing:.04em; }
+  .status i { width:9px; height:9px; border-radius:50%; flex:none; }
+  .card.fechado { opacity:.5; }
+  .card.fechado:hover { opacity:1; }
+  details.fechados > summary { list-style:none; cursor:pointer; padding:10px 0;
+    color:var(--mut); font-size:14px; text-transform:uppercase; letter-spacing:.06em; }
+  details.fechados > summary::-webkit-details-marker { display:none; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em;
+       color:var(--mut); margin:22px 0 10px; }
+  input, select, button { font:inherit; }
+  input, select { width:100%; padding:11px 12px; margin-bottom:8px; border-radius:8px;
+                  border:1px solid var(--line); background:#171714; color:var(--txt); }
+  button { padding:11px 16px; border-radius:8px; border:0; background:var(--vermelho);
+           color:#fff; font-weight:600; cursor:pointer; }
+  button:hover { background:var(--vermelho-esc); }
+  button.fantasma { background:transparent; border:1px solid var(--line); color:var(--mut); }
+  button.fantasma:hover { background:transparent; border-color:var(--vermelho); color:var(--txt); }
+  .zap { display:inline-block; background:var(--verde); color:#04210f; font-weight:700;
+         padding:10px 14px; border-radius:8px; text-decoration:none; white-space:nowrap; }
+  /* Ação principal do vendedor: largura toda e 48px de altura, porque ele
+     usa em pé, no celular, muitas vezes com o cliente na frente. */
+  .zap.largo { display:block; width:100%; text-align:center; margin-top:12px;
+               padding:14px; font-size:16px; }
+  /* Telefone que não forma número válido: o botão trava em vez de abrir um
+     link quebrado e marcar o lead como atendido sem ninguém ter falado. */
+  .zap.invalido { background:#2b2b26; color:var(--mut); cursor:not-allowed; font-weight:600;
+                  white-space:normal; }
+  .linha { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .mut { color:var(--mut); font-size:13px; }
+  .tag { font-size:12px; padding:3px 8px; border-radius:99px; background:#2b2b26; color:var(--mut); }
+  .tag.u1 { background:#332e0d; color:#d8cb6a; }
+  .tag.u2 { background:#3a3410; color:var(--amarelo); }
+  .tag.u3 { background:#3d0f0f; color:#ff9a9a; font-weight:700; }
+  .tag.temos { background:#0f2e1a; color:var(--verde); }
+
+  /* Menu de ações usando <details>: abre e fecha sem JS. Não fecha sozinho
+     com toque fora — por isso o redesenho automático só respeita menu aberto
+     há pouco (ver escolhendoNoMenu). */
+  details.menu { position:relative; flex:none; }
+  details.menu > summary { list-style:none; cursor:pointer; user-select:none;
+    padding:6px 12px; border-radius:8px; color:var(--mut);
+    border:1px solid var(--line); font-weight:700; line-height:1; }
+  details.menu > summary::-webkit-details-marker { display:none; }
+  details.menu[open] > summary { border-color:var(--vermelho); color:var(--txt); }
+  details.menu .painel { position:absolute; right:0; top:calc(100% + 6px); z-index:5;
+    width:210px; background:var(--card); border:1px solid var(--line);
+    border-radius:10px; padding:10px; box-shadow:0 12px 32px rgba(0,0,0,.55); }
+  details.menu .painel button { width:100%; }
+
+  /* Só duas animações, e nenhuma é enfeite: ambas respondem a uma pergunta
+     que o usuário faria em voz alta. */
+
+  /* "isso apareceu agora?" — só nos cartões que não estavam na tela antes. */
+  @keyframes entra { from { opacity:0; transform:translateY(-8px); } to { opacity:1; } }
+  .card.entrando { animation:entra .35s ease-out; }
+
+  /* "registrou que eu chamei?" — o cartão pisca verde quando o contato gravou. */
+  @keyframes confirma {
+    0%   { border-color:var(--verde); box-shadow:0 0 0 3px rgba(37,211,102,.35); }
+    100% { border-color:var(--verde); box-shadow:0 0 0 0 rgba(37,211,102,0); }
+  }
+  .card.registrado { animation:confirma .9s ease-out; border-color:var(--verde); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card.entrando, .card.registrado { animation:none; }
+  }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .esconde { display:none; }
+
+  nav { display:flex; gap:8px; max-width:820px; margin:14px auto 0; padding:0 16px; }
+  nav button { flex:1; background:transparent; border:1px solid var(--line); color:var(--mut); }
+  nav button.on { background:var(--card); color:var(--txt); border-color:var(--vermelho); }
+
+  /* Barras em CSS puro. Uma biblioteca de gráfico aqui seria 300kb pra
+     desenhar o que uma div com largura em % já resolve. */
+  .kpi { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  .kpi .card { margin:0; }
+  .num { font-size:30px; font-weight:800; line-height:1.05; }
+  .rotulo { font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.05em; }
+  .delta { font-size:12px; margin-top:4px; }
+  .sobe { color:var(--verde); } .desce { color:#ff9a9a; }
+  .barraLinha { margin-bottom:10px; }
+  .barra { background:#2b2b26; border-radius:6px; height:15px; overflow:hidden; }
+  .legenda { display:flex; gap:14px; font-size:12px; color:var(--mut); margin-bottom:12px; }
+  .soImpressao { display:none; }
+
+  /* Versão para papel. O PDF sai pelo "Salvar como PDF" do próprio navegador:
+     texto de verdade, nítido e selecionável — biblioteca de PDF em JS entrega
+     a página como imagem embaçada e ainda pesa centenas de kb. */
+  @media print {
+    /* A tela é escura; papel escuro gasta tinta e fica ilegível. Trocar as
+       variáveis vira o tema inteiro sem reescrever uma regra sequer. */
+    :root { --bg:#fff; --card:#fff; --line:#ccc; --txt:#111; --mut:#555;
+            --vermelho:#b31212; --verde:#0a7a3a; }
+    @page { size:A4 portrait; margin:14mm; }
+    body { background:#fff; }
+    header, nav, #formLead, #listas, #matchLead, #avisoPush, #avisoPushErro, #avisoEstoque,
+    #telaLogin, #selMes, .naoImprime { display:none !important; }
+    #telaRelatorio { display:block !important; }
+    main { max-width:none; padding:0; }
+    .soImpressao { display:block !important; }
+    /* Sem isso o navegador imprime as barras em branco pra "economizar tinta"
+       — e um relatório de barras sem barras não é relatório. */
+    .barra, .barra > span, .legenda i, .status i {
+      -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .barra { background:#eee; }
+    /* Um bloco de barras cortado no meio da página fica ilegível. */
+    .card, .barraLinha { break-inside:avoid; page-break-inside:avoid; }
+    /* Título e gráfico viajam juntos. "break-after:avoid" no h2 sozinho é
+       ignorado pelo Chrome com frequência — envolver os dois num bloco que
+       não pode ser partido é o que funciona de verdade. */
+    .grupo { break-inside:avoid; page-break-inside:avoid; }
+    .kpi { grid-template-columns:repeat(4,1fr); }
+    .num { font-size:24px; }
+    .desce { color:#b31212; }
+    h2 { break-after:avoid; }
+  }
+  .legenda i { width:11px; height:11px; border-radius:3px; display:inline-block;
+               margin-right:5px; vertical-align:-1px; }
+  .barra > span { display:block; height:100%; background:var(--vermelho); border-radius:6px; }
+  .barra.verde > span { background:var(--verde); }
+  #selMes { max-width:260px; }
+</style>
+</head>
+<body>
+
+<!-- Chaves do projeto no Supabase.
+     A publishable key pode ficar aqui: ela é feita pra isso, e quem protege
+     os dados são as regras (RLS) que a gente criou no banco.
+     A secret key NUNCA pode entrar neste arquivo. -->
+<script>
+  const SUPABASE_URL = "https://slivvbnnqbrzscioggfb.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_AZ7ynpgoCUdi-8kwHO4W0g_iLwm42VN";
+  // O estoque vem da sincronização do integrador (Loja Conectada) que o site
+  // da JR já publica. O endereço antigo do GitHub agora só redireciona.
+  const CARS_URL = "https://jrveiculossantos.com.br/assets/estoque.js";
+  // Metade pública do par que assina as notificações. Pode ficar exposta:
+  // a metade privada mora só no servidor e nunca sai de lá.
+  const VAPID_PUBLIC = "BJ2ZXi2v0krXjrggME8Y2Iy-KEvZgkz6GR9BDNyzKlEDj_agEpAYch6qr_tDdb6RI5iFf5fQuyKiBRvL60st7bs";
+</script>
+
+<header>
+  <img class="logo" src="jr-logo.png" alt="JR Veículos">
+  <span class="linha">
+    <span id="quem" class="mut"></span>
+    <button id="sair" class="fantasma esconde">Sair</button>
+  </span>
+</header>
+
+<nav id="abas" class="esconde">
+  <button id="abaLeads" class="on">Leads</button>
+  <button id="abaRelatorio">Relatório</button>
+</nav>
+
+<main>
+  <!-- LOGIN -->
+  <div id="telaLogin">
+    <div class="card" style="max-width:340px;margin:40px auto">
+      <h2 style="margin-top:0">Entrar</h2>
+      <input id="email" type="email" placeholder="e-mail" autocomplete="username">
+      <input id="senha" type="password" placeholder="senha" autocomplete="current-password">
+      <button id="entrar" style="width:100%">Entrar</button>
+      <p id="erroLogin" class="mut" style="color:var(--vermelho)"></p>
+    </div>
+  </div>
+
+  <!-- LEADS -->
+  <div id="telaApp" class="esconde">
+    <form id="formLead" class="card esconde">
+      <h2 style="margin-top:0">Novo lead</h2>
+      <div class="grid2">
+        <!-- Opcional de propósito: quando o cliente não tem nome no WhatsApp,
+             obrigar o campo fazia a dona digitar "cliente sem nome" — e isso
+             ia parar no "Oi ___" da mensagem. -->
+        <input id="lNome" placeholder="Nome (opcional)">
+        <input id="lTel" placeholder="Telefone (DDD + número)" required>
+      </div>
+      <div class="grid2">
+        <select id="lOrigem">
+          <option value="c2s">C2S</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="instagram">Instagram</option>
+          <option value="site">Site</option>
+          <option value="balcao">Balcão</option>
+          <option value="indicacao">Indicação</option>
+        </select>
+        <select id="lVendedor"></select>
+      </div>
+      <div class="grid2">
+        <input id="lMarca" placeholder="Marca que procura (opcional)">
+        <input id="lModelo" placeholder="Modelo que procura (opcional)">
+      </div>
+      <button style="width:100%">Cadastrar e distribuir</button>
+    </form>
+
+    <div id="avisoPush"></div>
+    <!-- Separado do avisoPush de propósito: os dois são escritos por funções que
+         rodam ao mesmo tempo, e num lugar só uma apagava o aviso da outra. -->
+    <div id="avisoPushErro"></div>
+    <div id="avisoEstoque"></div>
+    <!-- "esse carro já está no pátio" aparece aqui -->
+    <div id="matchLead"></div>
+    <div id="listas"></div>
+  </div>
+
+  <!-- RELATÓRIO -->
+  <div id="telaRelatorio" class="esconde">
+    <div class="linha naoImprime" style="align-items:flex-end">
+      <select id="selMes" onchange="desenharRelatorio()"></select>
+      <button id="btPdf" class="esconde" onclick="gerarPdf()"
+              style="white-space:nowrap;margin-bottom:8px">Gerar PDF</button>
+    </div>
+    <!-- Só aparece no papel: identifica o relatório fora da tela. -->
+    <div class="soImpressao" id="cabecalhoImpressao"></div>
+    <div id="relatorio"></div>
+    <div class="soImpressao" id="rodapeImpressao"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let usuario = null, ehDono = false, perfis = {}, leadsCache = [];
+// Quais leads já estavam na tela. Sem isso, o redesenho de 30 em 30 segundos
+// faria TODOS os cartões piscarem como se fossem novos.
+let vistos = new Set(), primeiraCarga = true;
+// Vigias da notificação, só pra dona. null = NÃO consegui checar (erro), que é
+// diferente de [] / 0 = checado e está tudo certo. Antes os dois viravam a
+// mesma tela limpa, e alarme quebrado parecia equipe saudável.
+let statusEquipe = [], falhasPush = 0;
+
+const $ = id => document.getElementById(id);
+const dias  = iso => Math.floor((Date.now() - new Date(iso)) / 864e5);
+const esc = s => String(s ?? "").replace(/[<>&"]/g, c =>
+  ({ "<":"&lt;", ">":"&gt;", "&":"&amp;", '"':"&quot;" }[c]));
+const reais = n => Number(n || 0).toLocaleString("pt-BR",
+  { style:"currency", currency:"BRL", maximumFractionDigits:0 });
+
+const duracao = min => {
+  if (min < 1)    return "menos de 1 min";
+  if (min < 60)   return `${Math.round(min)} min`;
+  if (min < 1440) return `${(min / 60).toFixed(1).replace(".", ",")} h`;
+  const d = Math.round(min / 1440);
+  return d === 1 ? "1 dia" : `${d} dias`;
+};
+
+// Âmbar em vez do amarelo puro da JR: o amarelo já significa "esperando",
+// e duas coisas diferentes com a mesma cor não comunicam nenhuma das duas.
+const STATUS = {
+  novo:           { cor:"#9a978f", rotulo:"novo" },
+  em_atendimento: { cor:"#f0efeb", rotulo:"em atendimento" },
+  negociando:     { cor:"#f5a000", rotulo:"negociando" },
+  vendido:        { cor:"#25d366", rotulo:"vendido" },
+  perdido:        { cor:"#7a5050", rotulo:"perdido" }
+};
+
+// Quanto esse lead está esperando e o quanto isso já é grave.
+// As faixas são diferentes de propósito: 3h sem o PRIMEIRO retorno é grave
+// (o cliente já falou com outra loja), enquanto 3 dias sem follow-up de
+// alguém que já foi atendido é só morno.
+function urgencia(l) {
+  const agora = Date.now();
+  if (!l.primeiro_contato_em) {
+    const min = (agora - new Date(l.criado_em)) / 60000;
+    return { min, nivel: min >= 1440 ? 3 : min >= 180 ? 2 : min >= 60 ? 1 : 0,
+             texto: `sem contato há ${duracao(min)}` };
+  }
+  const min = (agora - new Date(l.ultimo_contato_em || l.primeiro_contato_em)) / 60000;
+  const d = min / 1440;
+  return { min, nivel: d >= 7 ? 3 : d >= 3 ? 2 : d >= 1 ? 1 : 0,
+           texto: `último contato há ${duracao(min)}` };
+}
+
+// ---------- estoque: lido do site da JR ----------
+// O painel não guarda carro. A fonte é o assets/estoque.js que o integrador
+// publica no site, então existe um lugar só pra cadastrar veículo.
+//
+// O arquivo é lido como DADO, com JSON.parse — nunca executado. Antes ele era
+// avaliado como código, o que rodava qualquer expressão vinda do arquivo: quem
+// invadisse o site ou o integrador rodaria código aqui dentro, ao lado da
+// sessão da dona, que tem poder de apagar leads.
+//
+// ponytail: acoplado ao formato window.CARS_SYNC = [...] em JSON. Se o
+// integrador mudar isso, o cruzamento desliga — e avisa na tela em vez de mentir.
+let ESTOQUE = [], ESTOQUE_EM = null;
+
+// Estoque congelado é pior que estoque ausente: sem carro o painel só deixa de
+// sugerir, mas com carro velho ele oferece — com toda a confiança — veículo que
+// a loja já vendeu. Por isso este limite existe.
+const DIAS_ESTOQUE_VELHO = 2;
+
+async function lerEstoqueDoSite() {
+  try {
+    // Site de terceiro não pode segurar o painel: sem resposta em 10s, desiste.
+    const sinal = (typeof AbortSignal !== "undefined" && AbortSignal.timeout)
+      ? AbortSignal.timeout(10000) : undefined;
+    const txt = await (await fetch(CARS_URL, { cache: "no-cache", signal: sinal })).text();
+    const m = txt.match(/window\.CARS_SYNC\s*=\s*(\[[\s\S]*?\])\s*;/);
+    if (!m) throw new Error("não achei a lista de carros no arquivo");
+    const lista = JSON.parse(m[1]);
+    if (!Array.isArray(lista) || !lista.length) throw new Error("a lista de carros veio vazia");
+
+    ESTOQUE = lista;
+    // O próprio arquivo carrega a data em que o integrador o gerou.
+    const carimbo = txt.match(/Atualizado em:\s*([0-9T:.\-Z]+)/);
+    ESTOQUE_EM = carimbo ? new Date(carimbo[1]) : null;
+    mostrarAvisoEstoque();
+  } catch (e) {
+    ESTOQUE = []; ESTOQUE_EM = null;
+    mostrarAvisoEstoque("Não consegui ler o estoque do site, então os avisos de " +
+      "\"temos no pátio\" estão desligados. Os leads continuam funcionando normalmente.");
+  }
+}
+
+function mostrarAvisoEstoque(erro) {
+  const el = $("avisoEstoque");
+  if (erro) {
+    el.innerHTML = `<div class="card u2"><b>⚠ ${esc(erro)}</b></div>`;
+    return;
+  }
+  // Sem data (ou data ilegível) não dá pra saber se o estoque está velho.
+  // Antes isso limpava o aviso — e a trava dos 2 dias desligava calada.
+  if (!ESTOQUE_EM || isNaN(ESTOQUE_EM)) {
+    el.innerHTML = `
+      <div class="card u2">
+        <b>⚠ Não sei de quando é este estoque</b>
+        <div class="mut" style="margin-top:4px">
+          O arquivo do integrador veio sem a data de atualização. Os carros
+          sugeridos podem estar desatualizados.
+        </div>
+      </div>`;
+    return;
+  }
+  const idade = Math.floor((Date.now() - ESTOQUE_EM) / 864e5);
+  if (idade >= DIAS_ESTOQUE_VELHO) {
+    el.innerHTML = `
+      <div class="card u2">
+        <b>⚠ O estoque não é atualizado há ${idade} dias</b>
+        <div class="mut" style="margin-top:4px">
+          Os carros sugeridos podem já ter sido vendidos. Vale conferir a
+          sincronização com o integrador antes de oferecer para o cliente.
+        </div>
+      </div>`;
+    return;
+  }
+  el.innerHTML = "";
+}
+
+function carrosQueServem(lead) {
+  const alvo = ((lead.interesse_modelo || "").trim() ||
+                (lead.interesse_marca || "").trim()).toLowerCase();
+  // Uma letra ou número solto ("a", "1") casava com o pátio quase inteiro.
+  if (alvo.length < 2) return [];
+  // Nome curto ("Ka", "Up", "C3") só vale como palavra inteira: senão "ka"
+  // casaria com "Kardian". Nome de 3+ letras continua valendo como pedaço,
+  // pra "Onix" achar também o "Onix Plus".
+  if (alvo.length < 3) {
+    const seguro = alvo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp("(^|[^\\p{L}\\p{N}])" + seguro + "($|[^\\p{L}\\p{N}])", "iu");
+    return ESTOQUE.filter(c => re.test(String(c.name)));
+  }
+  return ESTOQUE.filter(c => String(c.name).toLowerCase().includes(alvo));
+}
+
+// ---------- nome do cliente ----------
+// Palavras que aparecem no campo nome quando ninguém sabe o nome da pessoa
+// ("cliente sem nome", "Lead C2S", "não informado"). Não são nome de gente.
+const NAO_E_NOME = new Set(["cliente","sem","nome","nao","informado","identificado",
+  "sei","tem","desconhecido","desconhecida","anonimo","anonima","indefinido","sn",
+  "lead","contato","whatsapp","wpp","zap","instagram","insta","site",
+  "interessado","interessada"]);
+const TRATAMENTO = new Set(["sr","sra","srta","dr","dra","dona","seu"]);
+const semAcento = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+// Primeiro nome de verdade, ou null quando o campo não tem nome de gente.
+//   "carlos eduardo de souza" -> "Carlos"    "Cliente Carlos" -> "Carlos"
+//   "Dona Maria" -> "Maria"                  "cliente sem nome", "13 99123-4567", "" -> null
+function primeiroNome(nome) {
+  const pedacos = String(nome || "").match(/[\p{L}\p{M}]+/gu) || [];
+  const achado = pedacos.find(p => {
+    const n = semAcento(p);
+    return n.length >= 2 && !NAO_E_NOME.has(n) && !TRATAMENTO.has(n);
+  });
+  if (!achado) return null;
+  // Digitado todo em minúscula ou todo em maiúscula: arruma. Misturado: respeita.
+  const uniforme = achado === achado.toLowerCase() || achado === achado.toUpperCase();
+  return uniforme
+    ? achado.charAt(0).toLocaleUpperCase("pt-BR") + achado.slice(1).toLocaleLowerCase("pt-BR")
+    : achado;
+}
+
+// Início de toda mensagem de WhatsApp. Antes era "Oi " + o que estivesse no
+// campo nome — e saía "Oi cliente sem nome, aqui é da JR Veículos!".
+function saudacao(nome) {
+  const p = primeiroNome(nome);
+  return p ? `Oi ${p}, aqui é da JR Veículos!` : `Oi, tudo bem? Aqui é da JR Veículos!`;
+}
+
+// Título do cartão: o nome como foi digitado, ou o telefone quando não há nome.
+function nomeExibido(l) {
+  return primeiroNome(l.nome) ? String(l.nome).trim() : (l.telefone || "Sem nome");
+}
+
+// ---------- telefone -> WhatsApp ----------
+// Devolve "55" + DDD + número pronto pro wa.me, ou null quando o que foi
+// digitado não forma um telefone brasileiro válido.
+//
+// Antes o painel só colava "55" na frente do que viesse. "+55 13 99999-8888"
+// (o formato que o WhatsApp entrega ao copiar um contato) virava 555513...,
+// o link abria número inválido — e o clique marcava o lead como atendido
+// mesmo sem ninguém ter falado com o cliente.
+const TELEFONE_BR = /^(1[1-9]|2[12478]|3[1-578]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])(9\d{8}|[2-5]\d{7})$/;
+function telefoneWa(tel) {
+  let d = String(tel || "").replace(/\D/g, "");
+  d = d.replace(/^00/, "");                                   // discagem internacional
+  // 55 só é código do país quando sobra DDD+número depois dele.
+  // "55991234567" (11 dígitos) é DDD 55 do RS — não pode perder o 55.
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) d = d.slice(2);
+  d = d.replace(/^0+/, "");                                   // zero de interurbano
+  return TELEFONE_BR.test(d) ? "55" + d : null;
+}
+
+function zapLink(lead, texto) {
+  const numero = telefoneWa(lead.telefone);
+  return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` : null;
+}
+
+// Botão de WhatsApp de verdade, ou um botão travado quando o telefone não serve.
+// Travado não abre nada e não registra atendimento.
+function botaoZap(lead, texto, rotulo, largo) {
+  const href = zapLink(lead, texto);
+  const classe = largo ? "zap largo" : "zap";
+  if (!href) {
+    return `<span class="${classe} invalido" title="${esc(lead.telefone)}">${
+      largo ? "Telefone inválido — corrija no menu ⋮" : "Telefone inválido"}</span>`;
+  }
+  return `<a class="${classe}" target="_blank" rel="noopener"
+     href="${href}" onclick="registrar('${lead.id}')">${rotulo}</a>`;
+}
+
+// ---------- login ----------
+$("entrar").onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({
+    email: $("email").value.trim(), password: $("senha").value });
+  if (error) $("erroLogin").textContent = error.message;
+};
+$("senha").onkeydown = e => { if (e.key === "Enter") $("entrar").click(); };
+
+// Antes de sair, desliga o aviso deste aparelho — enquanto a regra do banco
+// ainda deixa, porque a inscrição é do aparelho e não da pessoa. Sem isso, se
+// outra pessoa entrasse neste celular, os leads dela continuariam apitando no
+// nome de quem saiu, e os dela não apitariam.
+// getRegistration e não serviceWorker.ready: o ready nunca resolve quando não
+// existe service worker, e o botão Sair ficaria travado.
+$("sair").onclick = async () => {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const inscricao = await reg?.pushManager.getSubscription();
+    if (inscricao) {
+      await sb.from("push_subs").delete().eq("endpoint", inscricao.endpoint);
+      await inscricao.unsubscribe();
+    }
+  } catch (e) { /* aparelho sem push: não tem o que desligar */ }
+  sb.auth.signOut();
+};
+
+sb.auth.onAuthStateChange(async (_e, sessao) => {
+  // O supabase-js dispara este evento de novo toda vez que o app volta a ficar
+  // visível e quando renova o login. Refazer tudo nessas horas recriava o
+  // seletor de vendedor — que voltava pro primeiro nome, e o próximo lead ia
+  // pra pessoa errada — e ainda jogava a dona pra fora do Relatório.
+  // Mesmo usuário de antes: não há nada a refazer.
+  if (sessao?.user && usuario && sessao.user.id === usuario.id) return;
+
+  usuario = sessao?.user ?? null;
+  if (!usuario) {
+    $("telaLogin").classList.remove("esconde");
+    ["telaApp","telaRelatorio","abas","sair"].forEach(i => $(i).classList.add("esconde"));
+    $("quem").textContent = "";
+    // Sem isto, quem entra depois vê por alguns segundos a lista de quem saiu.
+    ["listas","matchLead","relatorio","avisoPush","avisoPushErro","avisoEstoque"]
+      .forEach(i => { $(i).innerHTML = ""; });
+    leadsCache = []; perfis = {}; statusEquipe = []; falhasPush = 0;
+    vistos = new Set(); primeiraCarga = true; ehDono = false;
+    return;
+  }
+  ehDono = usuario.app_metadata?.role === "dono";
+  $("telaLogin").classList.add("esconde");
+  // Vendedor tem uma tela só (a fila dele), então nem a barra de abas aparece.
+  $("abas").classList.toggle("esconde", !ehDono);
+  $("sair").classList.remove("esconde");
+  $("formLead").classList.toggle("esconde", !ehDono);
+  $("btPdf").classList.toggle("esconde", !ehDono);
+  abrir("leads");
+
+  // Todo mundo, inclusive quem já saiu da loja: filtrar só os ativos aqui
+  // transformava o histórico de um vendedor desligado em "sem vendedor" no
+  // placar e nos relatórios de meses que já tinham fechado.
+  const { data } = await sb.from("perfis").select("*");
+  (data || []).forEach(p => { perfis[p.id] = p.nome; });
+  $("quem").textContent = perfis[usuario.id] || usuario.email;
+  // Só quem ainda está na loja pode receber lead novo.
+  if (ehDono) $("lVendedor").innerHTML = (data || [])
+    .filter(p => p.ativo !== false)
+    .map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join("");
+
+  // O estoque vem de um site de terceiro e não pode segurar a fila de
+  // atendimento: a lista aparece já, e é redesenhada quando o estoque chegar.
+  lerEstoqueDoSite().then(carregar);
+  mostrarAvisoPush();
+  sincronizarPush();      // regrava a inscrição toda vez que abre
+  if (ehDono) {
+    statusEquipe = await lerStatusEquipe();
+    falhasPush = await lerFalhasPush();
+  }
+  carregar();
+});
+
+async function lerStatusEquipe() {
+  const { data, error } = await sb.rpc("status_notificacao");
+  return error ? null : (data || []);
+}
+
+// Quantos avisos de lead o servidor tentou mandar e não chegaram, nos últimos
+// 7 dias. É o sinal que teria pego o mês em que o rodrigo ficou sem aviso.
+async function lerFalhasPush() {
+  const { data, error } = await sb.rpc("falhas_push_7d");
+  return error ? null : (Number(data) || 0);
+}
+
+// ---------- leads ----------
+$("formLead").onsubmit = async e => {
+  e.preventDefault();
+  const { data, error } = await sb.from("leads").insert({
+    nome: $("lNome").value.trim(),
+    telefone: $("lTel").value.trim(),
+    origem: $("lOrigem").value,
+    vendedor_id: $("lVendedor").value || null,
+    interesse_marca: $("lMarca").value.trim() || null,
+    interesse_modelo: $("lModelo").value.trim() || null
+  }).select().single();
+  if (error) return alert("Não deu pra salvar: " + error.message);
+  e.target.reset();
+  confirmarCadastro(data);
+  carregar();
+};
+
+function confirmarCadastro(lead) {
+  $("matchLead").innerHTML = mostrarCarros(lead);
+}
+
+// Lead entrou e o carro já está no pátio — o caso mais comum do dia a dia.
+function mostrarCarros(lead) {
+  const carros = carrosQueServem(lead);
+  if (!carros.length) return "";
+  const alvo = lead.interesse_modelo || lead.interesse_marca;
+
+  return `
+    <div class="card achado">
+      <h2 style="margin-top:0;color:var(--verde)">
+        Já temos ${carros.length} carro(s) assim no pátio
+      </h2>
+      ${carros.map(c => {
+        const texto = `${saudacao(lead.nome)} Sobre ${alvo} — ` +
+          `temos ${c.name} ${c.yearLabel}, ${c.km} km, ${reais(c.price)}. ` +
+          `Quer ver de perto?`;
+        return `<div class="linha" style="margin-bottom:10px">
+          <div><b>${esc(c.name)}</b><br>
+            <span class="mut">${esc(c.yearLabel)} · ${esc(c.km)} km · ${reais(c.price)}</span></div>
+          ${botaoZap(lead, texto, "Oferecer", false)}
+        </div>`;
+      }).join("")}
+      <button class="fantasma" style="width:100%"
+        onclick="document.getElementById('matchLead').innerHTML=''">Fechar</button>
+    </div>`;
+}
+
+async function carregar() {
+  const { data: leads, error } = await sb.from("leads")
+    .select("*").order("criado_em", { ascending: false });
+  if (error) {
+    // Um aviso só, que some sozinho quando a lista seguinte carregar. Antes a
+    // função voltava calada e a fila ficava congelada — ou em branco no login.
+    if (!$("erroCarga")) $("listas").insertAdjacentHTML("afterbegin",
+      `<div id="erroCarga" class="card u3"><b>⚠ Sem conexão com o banco — a lista abaixo pode estar velha</b></div>`);
+    return;
+  }
+  leadsCache = leads;
+
+  // Quem pediu pra não ser procurado sai de todas as filas do dia e só aparece
+  // em Fechados, sem botão de WhatsApp. Antes ele caía no topo de "Parados",
+  // com o botão verde como ação principal — um toque e a JR mandava mensagem
+  // pra quem pediu formalmente pra parar.
+  const abertos = leads.filter(l => !["vendido","perdido"].includes(l.status) && !l.nao_contatar);
+  const semContato = abertos.filter(l => !l.primeiro_contato_em);
+  // Esfriou = mais de 30 dias sem ninguém falar com a pessoa. Sai da fila
+  // do dia a dia e vira trabalho de reativação, com outra conversa.
+  const esfriados = abertos.filter(l => l.primeiro_contato_em &&
+    dias(l.ultimo_contato_em || l.primeiro_contato_em) >= 30);
+  const parados = abertos.filter(l => l.primeiro_contato_em &&
+    !esfriados.includes(l) && dias(l.ultimo_contato_em || l.primeiro_contato_em) >= 3);
+  const resto = abertos.filter(l => !semContato.includes(l) &&
+    !parados.includes(l) && !esfriados.includes(l));
+
+  // Quem espera há mais tempo vai pro topo. Antes a lista vinha do mais novo
+  // pro mais velho — ou seja, o lead mais esquecido ficava lá embaixo,
+  // exatamente onde ninguém olha.
+  const porEspera = (a, b) => urgencia(b).min - urgencia(a).min;
+  semContato.sort(porEspera);
+  parados.sort(porEspera);
+
+  let html = avisoEquipe();
+  html += bloco(ehDono ? "Ninguém encostou ainda" : "Novos pra você", semContato);
+  html += bloco("Esfriaram — mais de 30 dias sem contato", esfriados);
+  html += bloco("Parados há 3 dias ou mais", parados);
+  html += bloco("Em andamento", resto);
+
+  // Vendido, perdido e "não contatar" ficam fora da fila do dia, mas não somem:
+  // entram num bloco recolhido, apagados, pra dar pra conferir o que já fechou.
+  const fechados = leads.filter(l => ["vendido","perdido"].includes(l.status) || l.nao_contatar);
+  // O redesenho de 30s recriava o bloco fechado na cara de quem estava lendo.
+  const fechadosAberto = document.querySelector("details.fechados")?.open;
+  if (fechados.length) {
+    const nVendidos = fechados.filter(l => l.status === "vendido").length;
+    const nNaoContatar = fechados.filter(l => l.nao_contatar &&
+      !["vendido","perdido"].includes(l.status)).length;
+    html += `
+    <details class="fechados" ${fechadosAberto ? "open" : ""}>
+      <summary>Fechados (${fechados.length}) — ${nVendidos} vendidos${
+        nNaoContatar ? ` · ${nNaoContatar} não contatar` : ""}</summary>
+      ${fechados.map(l => cartao(l, true)).join("")}
+    </details>`;
+  }
+
+  if (ehDono && leads.length) html += placar(leads);
+  $("listas").innerHTML = html || "<p class='mut'>Nenhum lead ainda.</p>";
+
+  leads.forEach(l => vistos.add(l.id));
+  primeiraCarga = false;
+
+  // Se a dona estiver no relatório, ele acompanha a atualização automática.
+  if (!$("telaRelatorio").classList.contains("esconde")) {
+    montarMeses(); desenharRelatorio();
+  }
+}
+
+// Só aparece quando tem problema. Aviso que aparece todo dia vira paisagem
+// e para de ser lido — e aí volta a ser falha silenciosa, só que colorida.
+function avisoEquipe() {
+  if (!ehDono) return "";
+  let html = "";
+
+  if (statusEquipe === null || falhasPush === null) {
+    html += `
+    <div class="card u2">
+      <b>⚠ Não consegui conferir se os avisos de lead estão chegando</b>
+      <div class="mut" style="margin-top:4px">
+        O painel funciona normal. Só não dá pra garantir agora que os celulares
+        da equipe estão apitando quando cai lead.
+      </div>
+    </div>`;
+  }
+
+  if (falhasPush > 0) {
+    html += `
+    <div class="card u3">
+      <b>⚠ ${falhasPush} aviso(s) de lead não chegaram nos últimos 7 dias</b>
+      <div class="mut" style="margin-top:4px">
+        Algum vendedor pode estar sem receber lead novo no celular. Peça pra
+        cada um abrir o painel <b>pelo ícone na tela de início</b> e tocar em Ativar.
+      </div>
+    </div>`;
+  }
+
+  const agora = Date.now();
+  const problemas = (statusEquipe || []).map(p => {
+    if (!p.aparelhos) return { pessoa: p.pessoa, motivo: "nunca ativou o aviso" };
+    const d = Math.floor((agora - new Date(p.ultima_vez)) / 864e5);
+    if (d >= 7) return { pessoa: p.pessoa, motivo: `não abre o painel há ${d} dias` };
+    return null;
+  }).filter(Boolean);
+
+  if (problemas.length) {
+    html += `
+    <div class="card u2">
+      <b>${problemas.length} pessoa(s) podem não estar recebendo aviso de lead</b>
+      ${problemas.map(p => `<div class="mut" style="margin-top:4px">
+        <b>${esc(p.pessoa)}</b> — ${esc(p.motivo)}</div>`).join("")}
+      <div class="mut" style="margin-top:8px">
+        Peça pra essa pessoa abrir o painel <b>pelo ícone na tela de início</b>
+        (não pelo navegador) e tocar em Ativar.
+      </div>
+    </div>`;
+  }
+  return html;
+}
+
+function bloco(titulo, lista) {
+  if (!lista.length) return "";
+  // map passa (item, indice): sem a arrow, o indice viraria o 2o argumento
+  // de cartao() e todo cartao a partir do segundo apareceria como "fechado".
+  return `<h2>${titulo} (${lista.length})</h2>` + lista.map(l => cartao(l)).join("");
+}
+
+function cartao(l, fechado) {
+  // Lead vendido ou perdido não está "esperando" — mostrar urgência nele
+  // seria alarme falso, e alarme falso ensina a ignorar alarme.
+  const u = fechado ? null : urgencia(l);
+  const st = STATUS[l.status] || STATUS.novo;
+  const procura = [l.interesse_marca, l.interesse_modelo].filter(Boolean).join(" ");
+  // Aviso passivo: batendo o olho na lista já dá pra ver quem tem carro esperando.
+  const servem = carrosQueServem(l);
+  const seloTemos = servem.length ? `<span class="tag temos">temos ${servem.length} no pátio</span>` : "";
+
+  // Cliente de 30 dias atrás não quer ouvir "vi que você demonstrou interesse"
+  // como se fosse hoje. A conversa é outra: reconhece o tempo que passou e
+  // pergunta se ele já comprou, em vez de fingir que a conversa continua.
+  const frio = !fechado && u.min >= 43200;   // 30 dias em minutos
+  const carro = servem[0];
+
+  const texto = frio
+    ? `${saudacao(l.nome)} Faz um tempo que a gente conversou` +
+      (procura ? ` sobre ${procura}` : "") + `. Você chegou a comprar? ` +
+      (carro
+        ? `Se ainda estiver procurando, chegou ${carro.name} ${carro.yearLabel}, ` +
+          `${carro.km} km, por ${reais(carro.price)}.`
+        : `Se ainda estiver procurando, chegou coisa nova no pátio.`)
+    : `${saudacao(l.nome)} Vi que você demonstrou interesse` +
+      (procura ? ` em ${procura}` : "") + `. Posso te ajudar?`;
+
+  // Na primeira carga ninguém "chegou agora" — a tela toda é nova.
+  const chegouAgora = !primeiraCarga && !vistos.has(l.id);
+
+  const faixa = fechado ? "fechado" : (u.nivel ? "u" + u.nivel : "");
+
+  return `
+  <div class="card ${faixa} ${chegouAgora ? "entrando" : ""}" id="lead-${l.id}">
+    <div class="linha" style="align-items:flex-start">
+      <div>
+        <div class="nome">${esc(nomeExibido(l))}</div>
+        <div style="margin:4px 0 6px">
+          <span class="status"><i style="background:${st.cor}"></i>${st.rotulo}</span>
+          ${u ? `<span class="tag ${u.nivel ? "u" + u.nivel : ""}">${u.texto}</span>` : ""}
+          ${seloTemos}
+          ${l.nao_contatar ? `<span class="tag u3">não contatar</span>` : ""}
+        </div>
+        <span class="mut">${primeiroNome(l.nome) ? esc(l.telefone) + " · " : ""}${esc(l.origem || "")}${
+          procura ? " · procura " + esc(procura) : ""}${
+          ehDono ? " · <b>" + esc(perfis[l.vendedor_id] || "sem vendedor") + "</b>" : ""}</span>
+      </div>
+      <details class="menu">
+        <summary onclick="this.parentElement.dataset.abriu=Date.now()">⋮</summary>
+        <div class="painel">
+          <select onchange="mudarStatus('${l.id}', this.value)">
+            ${["novo","em_atendimento","negociando","vendido","perdido"].map(s =>
+              `<option value="${s}" ${s === l.status ? "selected" : ""}>${s.replace("_"," ")}</option>`
+            ).join("")}
+          </select>
+          <button class="fantasma" style="margin-bottom:8px"
+            onclick="corrigirTelefone('${l.id}')">Corrigir telefone</button>
+          <button class="fantasma" style="margin-bottom:8px"
+            onclick="naoContatar('${l.id}')">${
+            l.nao_contatar ? "Voltar a contatar" : "Não contatar mais"}</button>
+          ${ehDono ? `<button class="fantasma"
+             onclick="apagarLead('${l.id}')">Excluir lead</button>` : ""}
+        </div>
+      </details>
+    </div>
+    ${l.nao_contatar ? "" :
+      botaoZap(l, texto, frio ? "Reativar no WhatsApp" : "Chamar no WhatsApp", true)}
+  </div>`;
+}
+
+// O número que decide venda de carro é quanto tempo o vendedor leva pra dar o
+// PRIMEIRO retorno: quem responde em 10 min vende, quem responde em 4h perde
+// pra loja que respondeu antes. Esse dado já estava no banco, só não aparecia.
+function placar(leads) {
+  const p = {};
+  leads.forEach(l => {
+    const n = perfis[l.vendedor_id] || "sem vendedor";
+    p[n] ??= { total:0, tocados:0, vendidos:0, somaMin:0 };
+    p[n].total++;
+    if (l.primeiro_contato_em) {
+      p[n].tocados++;
+      p[n].somaMin += (new Date(l.primeiro_contato_em) - new Date(l.criado_em)) / 60000;
+    }
+    if (l.status === "vendido") p[n].vendidos++;
+  });
+
+  const linhas = Object.entries(p).map(([nome, v]) => ({
+    nome, ...v, media: v.tocados ? v.somaMin / v.tocados : Infinity
+  })).sort((a, b) => a.media - b.media);   // mais rápido primeiro
+
+  return `<h2>Placar — tempo até o primeiro retorno</h2>` + linhas.map(v => {
+    const cor = v.media <= 30 ? "var(--verde)"
+              : v.media <= 120 ? "var(--txt)" : "var(--vermelho)";
+    const tempo = v.tocados
+      ? `responde em média em <b style="color:${cor}">${duracao(v.media)}</b>`
+      : `<b style="color:var(--vermelho)">nunca respondeu nenhum</b>`;
+    return `
+    <div class="card">
+      <div class="nome">${esc(v.nome)}</div>
+      <div class="mut" style="margin-top:2px">${tempo}</div>
+      <div class="mut">${v.tocados}/${v.total} atendidos · ${v.vendidos} vendidos</div>
+    </div>`;
+  }).join("");
+}
+
+// ---------- notificação de lead novo ----------
+const ehIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+
+// A chave VAPID viaja em base64 "de URL"; o navegador quer bytes crus.
+function b64ParaBytes(b64) {
+  const cheio = (b64 + "=".repeat((4 - b64.length % 4) % 4))
+    .replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from([...atob(cheio)].map(c => c.charCodeAt(0)));
+}
+
+async function estadoPush() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return "sem-suporte";
+  // No iPhone, notificação só existe pra app instalado na tela inicial.
+  if (ehIOS && !instalado) return "ios-precisa-instalar";
+  if (Notification.permission === "denied") return "bloqueado";
+  const reg = await navigator.serviceWorker.ready;
+  return (await reg.pushManager.getSubscription()) ? "ligado" : "desligado";
+}
+
+async function mostrarAvisoPush() {
+  const estado = await estadoPush();
+  const cx = { "sem-suporte": "", "ligado": "" }[estado];
+  if (cx !== undefined) { $("avisoPush").innerHTML = cx; return; }
+
+  const textos = {
+    "ios-precisa-instalar": ["Ative o aviso de lead novo",
+      "No iPhone, toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b>. " +
+      "Abra o app por lá e o botão de ativar aparece aqui.", false],
+    "bloqueado": ["Notificação bloqueada",
+      "Você negou a permissão antes. Libere nas configurações do navegador " +
+      "para este site e recarregue.", false],
+    "desligado": ["Ative o aviso de lead novo",
+      "Seu celular avisa quando um lead cair na sua fila, mesmo com o app fechado.", true]
+  }[estado];
+
+  $("avisoPush").innerHTML = `
+    <div class="card">
+      <div class="linha">
+        <div>
+          <b>${textos[0]}</b>
+          <div class="mut" style="margin-top:2px">${textos[1]}</div>
+        </div>
+        ${textos[2] ? `<button onclick="ativarPush()" style="white-space:nowrap">Ativar</button>` : ""}
+      </div>
+    </div>`;
+}
+
+// Regrava a inscrição sempre que o painel abre, sem pedir nada a ninguém.
+//
+// Isto conserta a falha que deixou o rodrigo um mês sem receber aviso: o iOS
+// troca ou derruba a inscrição por conta própria, e antes só o botão "Ativar"
+// regravava — então o banco ficava com um endereço morto e o celular achando
+// que estava tudo certo. Os dois lados em silêncio.
+//
+// E se a própria regravação falhar, agora ela avisa: antes o erro do banco era
+// jogado fora, e o conserto do silêncio falhava em silêncio.
+// Assina o push neste aparelho com a chave atual do servidor.
+//
+// Se o aparelho já tiver uma inscrição feita com OUTRA chave (a chave do servidor
+// foi trocada), o navegador recusa assinar por cima com InvalidStateError. Sem
+// este desvio, trocar a chave derrubava todos os celulares até cada vendedor
+// desinstalar e reinstalar o app. Aqui a inscrição velha é desfeita — e apagada
+// do banco, senão o vigia contaria aviso "falhando" pra um endereço que não existe
+// mais — e o aparelho assina de novo com a chave nova, sozinho.
+async function inscrever(reg) {
+  const opcoes = { userVisibleOnly: true, applicationServerKey: b64ParaBytes(VAPID_PUBLIC) };
+  try {
+    return await reg.pushManager.subscribe(opcoes);
+  } catch (e) {
+    if (e?.name !== "InvalidStateError") throw e;
+    const velha = await reg.pushManager.getSubscription();
+    if (!velha) throw e;
+    await sb.from("push_subs").delete().eq("endpoint", velha.endpoint);
+    await velha.unsubscribe();
+    return await reg.pushManager.subscribe(opcoes);
+  }
+}
+
+async function sincronizarPush() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
+  if (Notification.permission !== "granted") return;
+  const el = $("avisoPushErro");
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const inscricao = await inscrever(reg);
+    const { error } = await salvarInscricao(inscricao);
+    if (error) throw error;
+    el.innerHTML = "";
+  } catch (e) {
+    el.innerHTML = `
+      <div class="card u3">
+        <b>⚠ O aviso de lead novo NÃO está gravado neste aparelho</b>
+        <div class="mut" style="margin-top:4px">${esc(e?.message || e)} — feche e abra
+          o painel pelo ícone. Se continuar, avise a loja.</div>
+      </div>`;
+  }
+}
+
+async function salvarInscricao(inscricao) {
+  const j = inscricao.toJSON();
+  // onConflict no endpoint: reabrir o mesmo app repete o mesmo endereço,
+  // reinstalar gera outro. Sem isso duplicaria a cada abertura.
+  return sb.from("push_subs").upsert({
+    user_id: usuario.id, endpoint: j.endpoint,
+    p256dh: j.keys.p256dh, auth: j.keys.auth,
+    visto_em: new Date().toISOString()
+  }, { onConflict: "endpoint" });
+}
+
+async function ativarPush() {
+  const permissao = await Notification.requestPermission();
+  if (permissao !== "granted") return mostrarAvisoPush();
+
+  const reg = await navigator.serviceWorker.ready;
+  const inscricao = await inscrever(reg);
+
+  const { error } = await salvarInscricao(inscricao);
+
+  if (error) return alert("Não deu pra salvar a inscrição: " + error.message);
+  await mostrarAvisoPush();
+  // Pelo service worker, e não com "new Notification": no Chrome do Android
+  // o construtor direto lança erro — funcionaria no computador e quebraria
+  // justamente no celular, que é onde isso precisa funcionar.
+  reg.showNotification("Notificação ativada", {
+    body: "É assim que o aviso de lead novo vai chegar neste aparelho.",
+    icon: "icon-192.png", tag: "teste"
+  });
+}
+
+// ---------- relatório mensal ----------
+// Mês calculado no fuso local, não fatiando a string ISO: o banco guarda em UTC,
+// e no Brasil (UTC-3) um lead das 22h do dia 31 cairia no mês seguinte.
+const chaveMes = iso => { const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const nomeMes = (k, comAno) => { const [a, m] = k.split("-");
+  return new Date(a, m - 1, 1).toLocaleDateString("pt-BR",
+    comAno ? { month:"long", year:"numeric" } : { month:"long" }); };
+const mesAnterior = k => { const [y, m] = k.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+
+function montarMeses() {
+  const set = new Set(leadsCache.map(l => chaveMes(l.criado_em)));
+  set.add(chaveMes(new Date()));
+  const meses = [...set].sort().reverse();
+  const escolhido = $("selMes").value;
+  $("selMes").innerHTML = meses.map(m =>
+    `<option value="${m}">${nomeMes(m, true)}</option>`).join("");
+  if (meses.includes(escolhido)) $("selMes").value = escolhido;
+}
+
+function doMes(mes) {
+  const recebidos = leadsCache.filter(l => chaveMes(l.criado_em) === mes);
+  const atendidos = recebidos.filter(l => l.primeiro_contato_em);
+  // Venda conta no mês em que FECHOU, não no mês em que o lead entrou.
+  const vendidos = leadsCache.filter(l => l.status === "vendido" &&
+    l.fechado_em && chaveMes(l.fechado_em) === mes);
+  const tempos = atendidos.map(l =>
+    (new Date(l.primeiro_contato_em) - new Date(l.criado_em)) / 60000);
+  return { recebidos, atendidos, vendidos,
+    media: tempos.length ? tempos.reduce((x, y) => x + y, 0) / tempos.length : null };
+}
+
+function delta(agora, antes, mesAnt) {
+  if (!antes && !agora) return "";
+  const d = agora - antes;
+  if (d === 0) return `<div class="delta mut">igual a ${mesAnt}</div>`;
+  return `<div class="delta ${d > 0 ? "sobe" : "desce"}">${d > 0 ? "▲" : "▼"} ` +
+         `${Math.abs(d)} ${d > 0 ? "a mais" : "a menos"} que ${mesAnt}</div>`;
+}
+
+// Duas barras, e não uma. Com uma barra só de leads, quem recebeu mais lead
+// aparecia na frente mesmo tendo vendido menos que todo mundo — o gráfico
+// dizia o contrário dos números escritos ao lado.
+// As duas usam a MESMA escala, senão a comparação entre elas seria mentira.
+function barras(titulo, itens) {
+  if (!itens.length) return "";
+  const max = Math.max(...itens.flatMap(i => [i.leads, i.vendas]), 1);
+  const larg = n => (n / max * 100).toFixed(1);
+
+  return `<section class="grupo"><h2>${titulo}</h2>
+    <div class="card">
+      <div class="legenda">
+        <span><i style="background:var(--vermelho)"></i>leads recebidos</span>
+        <span><i style="background:var(--verde)"></i>vendas fechadas</span>
+      </div>` + itens.map(i => `
+      <div class="barraLinha">
+        <div class="linha" style="margin-bottom:4px">
+          <span>${esc(i.rotulo)}</span>
+          <span class="mut">${i.leads} leads · <b style="color:var(--verde)">${
+            i.vendas} vendas</b>${i.leads ? " · " + Math.round(i.vendas / i.leads * 100) + "%" : ""}</span>
+        </div>
+        <div class="barra"><span style="width:${larg(i.leads)}%"></span></div>
+        <div class="barra verde" style="margin-top:3px">
+          <span style="width:${larg(i.vendas)}%"></span></div>
+      </div>`).join("") + `</div></section>`;
+}
+
+function agrupar(mes, campo) {
+  const g = {};
+  const nome = l => campo === "vendedor"
+    ? (perfis[l.vendedor_id] || "sem vendedor")
+    : (l.origem || "não informada");
+  doMes(mes).recebidos.forEach(l => {
+    g[nome(l)] ??= { leads:0, vendas:0 }; g[nome(l)].leads++; });
+  doMes(mes).vendidos.forEach(l => {
+    g[nome(l)] ??= { leads:0, vendas:0 }; g[nome(l)].vendas++; });
+  // Ordena por VENDAS. A pergunta da dona é "quem está na frente", e quem
+  // está na frente é quem vendeu — não quem recebeu mais lead.
+  return Object.entries(g)
+    .map(([rotulo, v]) => ({ rotulo, leads: v.leads, vendas: v.vendas }))
+    .sort((a, b) => b.vendas - a.vendas || b.leads - a.leads);
+}
+
+// A diferença entre os meses desenhada, e não só escrita nos números do topo.
+// Mesma escala nas quatro barras: escalas separadas fariam 6 vendas parecerem
+// do tamanho de 40 leads.
+function comparacao(mes, ant, a, b) {
+  const max = Math.max(a.recebidos.length, b.recebidos.length,
+                       a.vendidos.length, b.vendidos.length, 1);
+  const linha = (rotulo, n, verde) => `
+    <div class="barraLinha">
+      <div class="linha" style="margin-bottom:4px">
+        <span>${esc(rotulo)}</span><span class="mut">${n}</span>
+      </div>
+      <div class="barra ${verde ? "verde" : ""}">
+        <span style="width:${(n / max * 100).toFixed(1)}%"></span></div>
+    </div>`;
+
+  return `<section class="grupo">
+    <h2>${nomeMes(mes)} comparado com ${nomeMes(ant)}</h2>
+    <div class="card">
+      ${linha("Leads em " + nomeMes(mes), a.recebidos.length, false)}
+      ${linha("Leads em " + nomeMes(ant), b.recebidos.length, false)}
+      <div style="height:12px"></div>
+      ${linha("Vendas em " + nomeMes(mes), a.vendidos.length, true)}
+      ${linha("Vendas em " + nomeMes(ant), b.vendidos.length, true)}
+    </div></section>`;
+}
+
+function gerarPdf() {
+  // O título da janela vira o nome sugerido do arquivo na hora de salvar.
+  const antes = document.title;
+  document.title = "Relatorio JR Veiculos - " + nomeMes($("selMes").value, true);
+  window.print();
+  setTimeout(() => { document.title = antes; }, 2000);
+}
+
+function desenharRelatorio() {
+  const mes = $("selMes").value;
+  if (!mes) return;
+  const ant = mesAnterior(mes), rotAnt = nomeMes(ant);
+  const a = doMes(mes), b = doMes(ant);
+
+  if (!a.recebidos.length && !a.vendidos.length) {
+    $("relatorio").innerHTML =
+      `<p class="mut" style="margin-top:16px">Nenhum lead em ${nomeMes(mes)}.</p>`;
+    return;
+  }
+
+  const conv = a.recebidos.length
+    ? Math.round(a.vendidos.length / a.recebidos.length * 100) : 0;
+  const convAnt = b.recebidos.length
+    ? Math.round(b.vendidos.length / b.recebidos.length * 100) : 0;
+
+  const hoje = new Date().toLocaleDateString("pt-BR");
+  $("cabecalhoImpressao").innerHTML = `
+    <div class="linha" style="border-bottom:2px solid var(--vermelho);
+         padding-bottom:10px;margin-bottom:16px">
+      <img src="jr-logo.png" alt="JR Veículos" style="height:44px">
+      <div style="text-align:right">
+        <div style="font-size:19px;font-weight:800">Relatório de ${nomeMes(mes, true)}</div>
+        <div class="mut">gerado em ${hoje}</div>
+      </div>
+    </div>`;
+  $("rodapeImpressao").innerHTML = `
+    <p class="mut" style="margin-top:18px;border-top:1px solid var(--line);padding-top:8px">
+      JR Veículos · As comparações (▲ e ▼) são com o mês anterior,
+      ${nomeMes(ant, true)} · Vendas contam no mês em que fecharam, não no mês
+      em que o lead entrou.</p>`;
+
+  $("relatorio").innerHTML = `
+    <div class="kpi">
+      <div class="card">
+        <div class="rotulo">Leads recebidos</div>
+        <div class="num">${a.recebidos.length}</div>
+        ${delta(a.recebidos.length, b.recebidos.length, rotAnt)}
+      </div>
+      <div class="card">
+        <div class="rotulo">Vendas fechadas</div>
+        <div class="num" style="color:var(--verde)">${a.vendidos.length}</div>
+        ${delta(a.vendidos.length, b.vendidos.length, rotAnt)}
+      </div>
+      <div class="card">
+        <div class="rotulo">Viraram venda</div>
+        <div class="num">${conv}%</div>
+        <div class="delta mut">${convAnt}% em ${rotAnt}</div>
+      </div>
+      <div class="card">
+        <div class="rotulo">1º retorno em</div>
+        <div class="num">${a.media === null ? "—" : duracao(a.media)}</div>
+        <div class="delta mut">${b.media === null ? "sem base" : duracao(b.media) + " em " + rotAnt}</div>
+      </div>
+    </div>
+    <p class="mut">${a.atendidos.length} dos ${a.recebidos.length} leads do mês
+       chegaram a receber contato.</p>
+    ${comparacao(mes, ant, a, b)}
+    ${barras("Por vendedor", agrupar(mes, "vendedor"))}
+    ${barras("Por origem do lead", agrupar(mes, "origem"))}`;
+}
+
+// ---------- abas ----------
+function abrir(aba) {
+  // Esconder o botão não basta: sem esta trava, qualquer caminho que chamasse
+  // abrir("relatorio") abriria a tela pra quem não é dono.
+  const eLeads = aba === "leads" || !ehDono;
+  $("telaApp").classList.toggle("esconde", !eLeads);
+  $("telaRelatorio").classList.toggle("esconde", eLeads);
+  $("abaLeads").classList.toggle("on", eLeads);
+  $("abaRelatorio").classList.toggle("on", !eLeads);
+  if (!eLeads) { montarMeses(); desenharRelatorio(); }
+}
+$("abaLeads").onclick = () => abrir("leads");
+$("abaRelatorio").onclick = () => abrir("relatorio");
+
+// O link do WhatsApp abre nativamente (nunca é bloqueado); isto aqui só
+// registra que alguém encostou no lead.
+//
+// O verde só aparece se o contato gravou de verdade. Antes ele piscava antes
+// da resposta do banco e o erro era jogado fora: sem sinal, o vendedor via
+// verde, jurava que tinha atendido, e o placar dizia que ele nunca respondeu.
+//
+// Quem conta no placar é decidido no banco (gatilho tocar_lead): contato de
+// quem não é o vendedor do lead fica gravado, mas não mexe no tempo dele.
+async function registrar(leadId) {
+  const { error } = await sb.from("contatos").insert({ lead_id: leadId, vendedor_id: usuario.id });
+  if (error) {
+    alert("NÃO registrei esse atendimento (" + error.message + ").\n" +
+          "Quando voltar o sinal, toque no botão de novo.");
+  } else {
+    document.getElementById("lead-" + leadId)?.classList.add("registrado");
+  }
+  setTimeout(carregar, 900);
+}
+
+// Botão do WhatsApp trava quando o telefone não serve — então precisa existir
+// um jeito de consertar o número sem apagar e recadastrar o lead.
+async function corrigirTelefone(id) {
+  const l = leadsCache.find(x => x.id === id);
+  const novo = prompt("Telefone do cliente, com DDD:", l?.telefone || "");
+  if (novo === null) return;
+  if (!telefoneWa(novo)) {
+    return alert("Esse número ainda não forma um celular ou fixo válido com DDD.\n" +
+                 "Exemplo: (13) 99123-4567");
+  }
+  const { error } = await sb.from("leads").update({ telefone: novo.trim() }).eq("id", id);
+  if (error) return alert("Não deu pra salvar: " + error.message);
+  carregar();
+}
+
+// Quem pediu pra não ser mais procurado sai das filas do dia e da reativação —
+// o gatilho semanal e as listas respeitam essa marca.
+async function naoContatar(id) {
+  const l = leadsCache.find(x => x.id === id);
+  const { error } = await sb.from("leads")
+    .update({ nao_contatar: !l?.nao_contatar }).eq("id", id);
+  if (error) return alert("Não deu pra salvar: " + error.message);
+  carregar();
+}
+
+async function mudarStatus(id, status) {
+  const { error } = await sb.from("leads").update({ status }).eq("id", id);
+  if (error) alert("Não deu pra mudar o status: " + error.message);
+  // Sem return de propósito: redesenha mostrando o status que está de fato
+  // salvo, em vez de deixar o seletor exibindo uma escolha que não gravou.
+  carregar();
+}
+
+// Só aparece pra dona, e o banco também recusa pra quem não é dona.
+async function apagarLead(id) {
+  const l = leadsCache.find(x => x.id === id);
+  const quem = l ? nomeExibido(l) : "esta pessoa";
+  if (!confirm(`Apagar o lead de ${quem}?\n\n` +
+    `O histórico de atendimento dele some junto e não tem como desfazer.\n\n` +
+    `Se a pessoa existe mas não fechou, prefira marcar como "perdido" — ` +
+    `assim ela sai da fila do vendedor mas continua no histórico.`)) return;
+  const { error } = await sb.from("leads").delete().eq("id", id);
+  if (error) return alert("Não deu pra apagar: " + error.message);
+  carregar();
+}
+
+// Menu ⋮ aberto há menos de 1 minuto: alguém está escolhendo o status, e o
+// redesenho fecharia o menu na cara dele. Aberto e esquecido há mais que isso:
+// redesenha assim mesmo — antes um menu esquecido congelava a fila pra sempre,
+// e lead novo não aparecia.
+function escolhendoNoMenu() {
+  const m = document.querySelector("details.menu[open]");
+  return !!m && Date.now() - (Number(m.dataset.abriu) || 0) < 60000;
+}
+
+setInterval(() => {
+  if (usuario && !escolhendoNoMenu()) carregar();
+}, 30000);
+
+// O estoque é lido ao abrir o painel. Sem reler de tempos em tempos, quem deixa
+// o app aberto o dia inteiro fica com a foto do pátio das 8h da manhã: carro que
+// entrou ao meio-dia não aparece, e carro vendido de manhã continua sendo oferecido.
+setInterval(async () => {
+  if (!usuario || escolhendoNoMenu()) return;
+  await lerEstoqueDoSite();
+  carregar();   // refaz as etiquetas "temos N no pátio"
+}, 30 * 60 * 1000);
+
+// Registra o service worker: vira app instalável e recebe as notificações.
+// Ele não guarda cache de propósito — ver comentário no sw.js.
+// Se o registro falhar, avisa: sem isso o aparelho simplesmente nunca apitaria.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(e => {
+    $("avisoPushErro").innerHTML = `
+      <div class="card u3">
+        <b>⚠ Este aparelho não vai apitar quando cair lead</b>
+        <div class="mut" style="margin-top:4px">${esc(e?.message || e)}</div>
+      </div>`;
+  });
+}
+</script>
+</body>
+</html>

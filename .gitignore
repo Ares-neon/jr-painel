@@ -1,0 +1,7 @@
+# Local Netlify folder
+.netlify
+
+# Segredos do push: nunca versionar
+vapid.json
+segredo-push.txt
+node_modules

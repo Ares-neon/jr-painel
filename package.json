@@ -1,0 +1,8 @@
+{
+  "name": "jr-painel",
+  "private": true,
+  "description": "Painel de leads da JR Veiculos. O site em si e HTML puro em site/ e nao precisa de build; esta dependencia existe so para a funcao que envia as notificacoes.",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}
